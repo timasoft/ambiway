@@ -83,12 +83,12 @@ Ambiway requires video input devices to capture screen content. For ambilight fu
 
 2. Load the v4l2loopback module:
    ```bash
-   sudo modprobe v4l2loopback devices=2 video_nr=2,3 exclusive_caps=1
+   sudo modprobe v4l2loopback devices=2 video_nr=2,3 exclusive_caps=1,1
    ```
 
 3. Make persistent across reboots:
    ```bash
-   echo "options v4l2loopback devices=2 video_nr=2,3 exclusive_caps=1" | sudo tee /etc/modprobe.d/v4l2loopback.conf
+   echo "options v4l2loopback devices=2 video_nr=2,3 exclusive_caps=1,1" | sudo tee /etc/modprobe.d/v4l2loopback.conf
    echo "v4l2loopback" | sudo tee /etc/modules-load.d/v4l2loopback.conf
    ```
 
@@ -112,7 +112,7 @@ Add this to your NixOS configuration:
   ];
 
   boot.extraModprobeConfig = ''
-    options v4l2loopback devices=2 video_nr=2,3 exclusive_caps=1
+    options v4l2loopback devices=2 video_nr=2,3 exclusive_caps=1,1
   '';
 
   environment.systemPackages = with pkgs; [
@@ -127,6 +127,9 @@ Add this to your NixOS configuration:
    ```
 
 This creates two virtual video devices at `/dev/video2` and `/dev/video3` as required by the default configuration. (for 2 monitors)
+
+> **Note:** `exclusive_caps` takes one value per device. With two devices, use
+> `exclusive_caps=1,1`; a single `1` enables it only for the first device.
 
 ## Screen Capture Setup
 

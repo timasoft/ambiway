@@ -431,15 +431,26 @@ async fn send_frame(
     Ok(())
 }
 
-fn open_camera(cam: i32) -> VideoCapture {
-    let cap = VideoCapture::new(cam, videoio::CAP_V4L2).expect("Failed to open camera");
-    if !cap
-        .is_opened()
-        .expect("Failed to check if camera is opened")
-    {
-        eprintln!("Can't open camera {cam}");
+fn open_camera(cam: i32, shutdown: &AtomicBool) -> Option<VideoCapture> {
+    let mut warned = false;
+
+    loop {
+        if shutdown.load(Ordering::Relaxed) {
+            return None;
+        }
+
+        if let Ok(cap) = VideoCapture::new(cam, videoio::CAP_V4L2) {
+            if cap.is_opened().unwrap_or(false) {
+                return Some(cap);
+            }
+        }
+
+        if !warned {
+            eprintln!("Camera {cam} not ready; waiting for producer");
+            warned = true;
+        }
+        std::thread::sleep(time::Duration::from_millis(250));
     }
-    cap
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -454,7 +465,9 @@ fn run_camera_task(
     shutdown: Arc<AtomicBool>,
     mut on_frame: impl FnMut(&[[u8; 3]]),
 ) {
-    let mut cap = open_camera(cam);
+    let Some(mut cap) = open_camera(cam, &shutdown) else {
+        return;
+    };
     let mut avg_colors = Vec::new();
     let mut is_paused = manual_pause.load(Ordering::Relaxed) || screen_off.load(Ordering::Relaxed);
 

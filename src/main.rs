@@ -439,10 +439,10 @@ fn open_camera(cam: i32, shutdown: &AtomicBool) -> Option<VideoCapture> {
             return None;
         }
 
-        if let Ok(cap) = VideoCapture::new(cam, videoio::CAP_V4L2) {
-            if cap.is_opened().unwrap_or(false) {
-                return Some(cap);
-            }
+        if let Ok(cap) = VideoCapture::new(cam, videoio::CAP_V4L2)
+            && cap.is_opened().unwrap_or(false)
+        {
+            return Some(cap);
         }
 
         if !warned {
@@ -704,10 +704,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         } else {
             let client = OpenRgbClient::connect().await.unwrap();
+            let controllers = Arc::new(client.get_all_controllers().await.unwrap());
             for (i, &cam) in cams.iter().enumerate() {
                 let region = region_list[i].clone();
                 let brightness = brightness;
-                let controller = client.get_controller(device_id).await.unwrap();
+                let controllers = Arc::clone(&controllers);
                 let zone_id = zone_id_list[i];
 
                 let manual_pause_clone = manual_pause.clone();
@@ -716,6 +717,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 handles.push(tokio::spawn(async move {
                     tokio::task::spawn_blocking(move || {
+                        let controller = controllers.get_controller(device_id).unwrap();
                         let zone = controller.get_zone(zone_id).unwrap();
                         run_camera_task(
                             cam,
@@ -742,7 +744,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if shutdown.load(Ordering::Relaxed) {
             if config.serial.is_none()
                 && let Ok(client) = OpenRgbClient::connect().await
-                && let Ok(controller) = client.get_controller(device_id).await
+                && let Ok(controllers) = client.get_all_controllers().await
+                && let Ok(controller) = controllers.get_controller(device_id)
             {
                 for _ in 0..SHUTDOWN_BLACK_REPEATS {
                     for &zone_id in &zone_id_list {
